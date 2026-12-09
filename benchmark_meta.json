@@ -1,0 +1,18 @@
+{
+  "input_file": "Raw_Data_DebtCrisis.xlsx",
+  "input_sheet": "Data-raw",
+  "label_col_used": "CrisisIndex",
+  "train_end_year": 2015,
+  "val_end_year": 2018,
+  "forecast_horizon_quarters": 0,
+  "exclude_circular_features": true,
+  "circular_features_excluded": [
+    "TotalDebt%"
+  ],
+  "missing_strategy": "zero",
+  "add_missing_indicator": false,
+  "n_features": 25,
+  "n_clients": 266,
+  "n_val": 3202,
+  "n_test": 4301
+}

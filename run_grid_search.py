@@ -39,10 +39,10 @@ from torch.utils.data import DataLoader, TensorDataset
 
 import fl_common as flc
 
-DATA_FILE = "data_benchmark_MISSING_STRATEGY_mean.xlsx"
+DATA_FILE = "data_benchmark_DebtCrisis.xlsx"
 COUNTS_FILE = "client_train_class_counts.csv"
 
-FULL_GRID = True  # True = 60 (FedProx) / 12 (FedNoLoWe) tổ hợp như bản gốc
+FULL_GRID = False  # False = reduced grid used in the paper (12 FedProx / 4 FedNoLoWe); True = full 60 / 12
 
 NUM_ROUNDS = 50
 LOCAL_EPOCHS = 5

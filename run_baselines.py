@@ -29,7 +29,7 @@ from sklearn.metrics import f1_score, accuracy_score, balanced_accuracy_score
 
 import fl_common as flc
 
-DATA_FILE = "data_benchmark_MISSING_STRATEGY_mean.xlsx"
+DATA_FILE = "data_benchmark_DebtCrisis.xlsx"
 BATCH_SIZE = 64
 CENTRALIZED_EPOCHS = 30
 

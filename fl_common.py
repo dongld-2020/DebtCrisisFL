@@ -228,7 +228,8 @@ def aggregate_nolowe(global_model, client_models, train_losses):
     else:
         w = losses / losses.sum()
         w = 1 - w
-        w = w / w.sum()
+        # guard: with a single selected client 1 - w = 0 (0/0); fall back to uniform
+        w = w / w.sum() if w.sum() > 0 else np.ones(len(losses)) / len(losses)
     weighted_sum = {k: torch.zeros_like(v, dtype=torch.float) for k, v in global_model.state_dict().items()}
     for key in weighted_sum:
         for i, m in enumerate(client_models):

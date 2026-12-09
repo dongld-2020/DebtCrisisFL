@@ -1,85 +1,103 @@
-# DebtCrisisFL: Federated Learning for Sovereign Debt Crisis Prediction
+# DebtCrisisFL: a federated learning benchmark for public debt crisis nowcasting
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![PyTorch](https://img.shields.io/badge/PyTorch-1.10%2B-orange)
+![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.x-orange)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**DebtCrisisFL** is a research framework designed to predict sovereign debt crises using Federated Learning (FL). This project addresses the challenges of **imbalanced data** in financial datasets by implementing advanced techniques such as **Adaptive Focal Loss** and a novel aggregation strategy called **FedNoLoWe** (Federated Normalized Loss Weighted).
+**DebtCrisisFL** is a benchmark and baseline framework for federated learning (FL) on
+country-level macro-financial data. Each of the 266 countries/regions is one FL client.
+The main task is **nowcasting**: classifying whether a country is in a debt-crisis state
+in the *same* quarter from indicators observed in that quarter. A genuine
+*k*-quarter-ahead forecasting option is also provided.
 
-## 📊 Dataset Information
-The dataset is derived from the IMF and World Bank. It includes quarterly time-series data.
-- **File:** `data/raw_data.xlsx`
-- **Samples:** 24,574 observations.
-- **Features:** 26 macroeconomic indicators (e.g., GDP Growth, External Debt, FDI).
-- **Target:** `CrisisIndexTotal` (Binary classification: 0 = No Crisis, 1 = Crisis).
-- **Split:** 80% Training (distributed across 266 clients/countries), 20% Global Testing.
-- 
-## 🌟 Key Features
+> FL keeps each country's raw data local (decentralized training). It does **not** by
+> itself provide formal privacy guarantees; no differential privacy or secure aggregation
+> is implemented here.
 
-* **Algorithms:**
-    * **FedProx:** Implements the proximal term to handle system heterogeneity.
-    * **FedNoLoWe (Novel):** A custom aggregation strategy that weights client updates based on their normalized training loss (inverse loss weighting).
-* **Imbalanced Data Handling:**
-    * **Adaptive Focal Loss:** Dynamically adjusts the focusing parameter ($\gamma$) during training to focus on hard-to-classify examples (minority class).
-    * **Enhanced Client Quality Scoring:** assessing clients based on their data balance ratio.
-* **Models:** Supports multiple architectures including:
-    * Deep Neural Network (DeepNN)
-    * Transformer Neural Network
-    * 1D CNN (CNN1D)
-    * Residual Neural Network (ResNet)
-    * Simple Feedforward Neural Network (FNN)
-* **Grid Search:** Built-in script for hyperparameter optimization.
+## Dataset
 
-## 📂 Project Structure
+| Item | Value |
+|---|---|
+| Source file | `Raw_Data_DebtCrisis.xlsx` (sheet `Data-raw`), IMF and World Bank indicators |
+| Coverage | 266 countries/regions, 2000Q1–2022Q4, 24,574 rows (incl. 102 duplicated country-quarters) |
+| Predictors | 25 (26 indicator columns minus the circular `TotalDebt%`) |
+| Target | binary `CrisisIndex` (named `CrisisIndexTotal` in the benchmark files) |
+| Split | chronological: Train ≤ 2015 (clients), Validation 2016–2018, Test 2019–2022 |
+| Missing values | 43.6 % of indicator cells; zero imputation in the main specification |
+
+Prepared benchmark: `data_benchmark_DebtCrisis.xlsx` (sheets `Global_Val`, `Global_Test`
+and one sheet per client with Train-period data only) and `client_train_class_counts.csv`.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `prepare_debtcrisisfl.py` | Builds the benchmark (chronological split, Train-only scaling, optional imputation strategy `zero`/`mean`/`median`/`locf`, optional forecast horizon) |
+| `fl_common.py` | Models (DeepNN, TransformerNN, ResidualNN), adaptive focal loss, FedProx / FedNoLoWe, evaluation |
+| `run_grid_search.py` | Grid search with Validation-only selection; Test evaluated once |
+| `run_baselines.py` | Centralized Logistic Regression, Random Forest and centralized neural baseline |
+| `revision_lib.py` | In-memory benchmark builder + training/evaluation helpers + statistics (CIs, paired cluster bootstrap, McNemar) |
+| `run_revision_experiments.py` | Confirmatory runs, imputation sensitivity, forecasting horizons, rolling-origin robustness |
+| `analyze_revision.py` | Produces the revision tables (`results_revision/*.csv`) and `Fig2.pdf` |
+
+## Installation
 
 ```bash
-DebtCrisisFL/
-├── data/
-│   ├── raw_data.xlsx            # Main dataset (Excel format)
-│   ├── data_benchmark.xlsx      # Benchmark data
-│   ├── create_benchmark.py      # Script to create benchmark data from raw data
-│   └── discriptive_raw.py       # Script for data descriptive analysis
-├── outcomes/                    # Directory to store experiment results and logs
-├── run_experiment.py            # Main script to run a single FL experiment
-├── run_experinemt_grid_search.py # Script for Grid Search (Hyperparameter tuning)
-└── README.md                    # Project documentation
-```
-## 🚀 Installation
-
-**1. Clone the repository:**
-git clone [https://github.com/dongld-2020/DebtCrisisFL.git](https://github.com/dongld-2020/DebtCrisisFL.git)
+git clone https://github.com/dongld-2020/DebtCrisisFL.git
 cd DebtCrisisFL
-
-**2. Install dependencies:** Ensure you have Python installed, then install the required libraries:
-```bash
-pip install pandas numpy torch scikit-learn openpyxl
+pip install -r requirements.txt
 ```
 
-## 🛠️ Usage
-**1. Run a Single Experiment**
-To run a standard Federated Learning experiment with interactive model selection:
+## Reproducing the paper
+
 ```bash
-python run_experiment.py
+# 1. benchmark (already included; re-create if needed)
+python prepare_debtcrisisfl.py
+
+# 2. main results (Tables 3-4 of the paper)
+python run_grid_search.py --model residualnn --algo fednolowe --n_seeds 5
+python run_grid_search.py --model residualnn --algo fedprox  --n_seeds 3
+python run_grid_search.py --model deepnn --algo fedprox --n_seeds 5
+python run_grid_search.py --model transformernn --algo fedprox --n_seeds 5
+python run_grid_search.py --model residualnn --algo fednolowe --include_low_minority_clients   # eligibility ablation
+python run_baselines.py --centralized_model residualnn --n_seeds 5
+
+# 3. second-round revision analyses (Tables 5, 6, 9-11 and Fig 2)
+python run_revision_experiments.py --stage main          # confirmatory re-run, stores predictions
+python run_revision_experiments.py --stage impute        # 6 missing-value strategies
+python run_revision_experiments.py --stage horizon       # k = 1, 2, 4, 8 quarters ahead
+python run_revision_experiments.py --stage horizon_locf  # k = 4 with LOCF imputation (Fig 2b)
+python run_revision_experiments.py --stage rolling       # rolling-origin splits + duplicate removal
+python analyze_revision.py
 ```
-You will be prompted to choose a model (e.g., DeepNN, TransformerNN) and an algorithm (FedProx or FedNoLoWe).
 
-Results (metrics, confusion matrix) will be saved to a CSV file.
+On a 2-core CPU one federated run takes about 30 s; all revision stages together take
+roughly 1.5 hours. Results are deterministic for a fixed seed *and* a fixed
+hardware/thread configuration; across machines, macro-F1 can differ by up to about 0.01.
 
-**2. Run Grid Search**
-To perform hyperparameter tuning (Grid Search) to find the best proximal_mu, gamma, and scale_factor:
-```bash
-python run_experinemt_grid_search.py
-```
-## 🧠 Methodology
+## Key results (nowcasting, Test 2019–2022, macro-F1)
 
-**FedNoLoWe** 
+| Model | Macro-F1 (5 seeds) | 95 % country-cluster bootstrap CI |
+|---|---|---|
+| Random Forest (centralized) | 0.821 | [0.781, 0.854] |
+| ResidualNN / FedProx (FL) | 0.761 | [0.716, 0.797] |
+| ResidualNN / FedNoLoWe (FL) | 0.759 | [0.714, 0.796] |
+| DeepNN / FedProx (FL) | 0.756 | [0.713, 0.796] |
+| Logistic Regression (centralized) | 0.754 | [0.714, 0.789] |
+| ResidualNN (centralized) | 0.726 | [0.678, 0.771] |
+| TransformerNN / FedProx (FL) | 0.632 | [0.557, 0.697] |
 
-(Federated Normalized Loss Weighted) Unlike standard FedAvg which aggregates based on dataset size, FedNoLoWe assigns aggregation weights based on the model's performance on local data. Clients with lower training loss (indicating better learning) contribute more to the global model using a Softmax-based or normalized inverse weighting mechanism.
+Random Forest is significantly better than every federated model; the differences among the
+ResidualNN/DeepNN federated configurations (including FedNoLoWe vs FedProx) are not
+statistically significant. See the paper for imputation, horizon and robustness analyses.
 
-**Adaptive Focal Loss**
+## Methods in brief
 
-The loss function evolves over time:
-
-$$ FL(p_t) = -\alpha_t (1 - p_t)^{\gamma_t} \log(p_t) $$
-
-Where $\gamma_t$ increases linearly from $\gamma_{min}$ to $\gamma_{max}$ as training progresses, forcing the model to focus harder on difficult samples in later rounds.
+* **FedProx** adds a proximal term to the local objective; server aggregation weights are
+  proportional to (client size × quality score).
+* **FedNoLoWe** weights client models by their normalized local training loss
+  (Le et al., 2025, PLoS One).
+* **Adaptive focal loss**: γ increases linearly from γ_min to γ_max over the first 1,000
+  local mini-batches; class weights are inverse-frequency weights from Train-period counts only.
+* **Client selection**: clients with ≥ 8 Train-period crisis quarters are eligible (78 of 266);
+  sampling probability is proportional to a quality score.

@@ -57,9 +57,9 @@ import pandas as pd
 # ----------------------------------------------------------------------
 # CẤU HÌNH -- chỉnh ở đây, không cần sửa phần code bên dưới
 # ----------------------------------------------------------------------
-INPUT_FILE = "Raw_Data_Final_240723.xlsx"
+INPUT_FILE = "Raw_Data_DebtCrisis.xlsx"
 INPUT_SHEET = "Data-raw"
-OUTPUT_FILE = "data_benchmark_MISSING_STRATEGY_mean.xlsx"
+OUTPUT_FILE = "data_benchmark_DebtCrisis.xlsx"
 COUNTS_FILE = "client_train_class_counts.csv"
 
 LABEL_COL = "CrisisIndex"          # nhãn nhị phân đã xác nhận khớp bài báo
@@ -83,11 +83,16 @@ FORECAST_HORIZON = 0
 # Loại bỏ đặc trưng bị xác nhận là circular với nhãn (ngưỡng cứng
 # TotalDebt% ~ 77% quyết định CrisisIndex3, một trong 4 thành phần cấu
 # thành CrisisIndex). Đặt False để chạy ablation "giữ nguyên" và so sánh.
-EXCLUDE_CIRCULAR_FEATURES = False
+EXCLUDE_CIRCULAR_FEATURES = True   # main specification of the paper
 CIRCULAR_FEATURES = ["TotalDebt%"]
 
-# 'zero' (giống bài gốc) hoặc 'mean' (học trên Train, áp cho Val/Test/client)
-MISSING_STRATEGY = "mean"
+# 'zero' (main specification of the paper), 'mean' / 'median' (learned on
+# Train, applied to Val/Test/clients) or 'locf' (last observation carried
+# forward within each country -- uses only that country's own past values, so
+# it can be computed locally by each client; remaining gaps -> 0).
+# See revision_lib.py / run_revision_experiments.py --stage impute for the
+# full sensitivity analysis (6 strategies) reported in the paper.
+MISSING_STRATEGY = "zero"
 ADD_MISSING_INDICATOR = False   # nếu True, thêm cột nhị phân "<feat>__was_missing"
 
 # Các cột KHÔNG phải đặc trưng kinh tế (id, meta, nhãn, thành phần nhãn,
@@ -162,8 +167,8 @@ def fit_impute_and_scale_stats(train_df, feature_cols):
     stats = {}
     for col in feature_cols:
         col_train = train_df[col]
-        if MISSING_STRATEGY == "mean":
-            fill_value = col_train.mean()
+        if MISSING_STRATEGY in ("mean", "median"):
+            fill_value = col_train.mean() if MISSING_STRATEGY == "mean" else col_train.median()
             if pd.isna(fill_value):
                 fill_value = 0.0
         else:
@@ -189,7 +194,7 @@ def apply_impute_and_scale(df, feature_cols, stats):
 def main():
     if not os.path.exists(INPUT_FILE):
         raise FileNotFoundError(
-            f"Không tìm thấy '{INPUT_FILE}'. Hãy đặt file Raw_Data_Final_240723.xlsx "
+            f"Không tìm thấy '{INPUT_FILE}'. Hãy đặt file Raw_Data_DebtCrisis.xlsx "
             f"cùng thư mục với script này, hoặc sửa biến INPUT_FILE."
         )
 
@@ -211,6 +216,11 @@ def main():
     df = df[keep_cols].copy()
     df[QUARTER_COL] = df[QUARTER_COL].astype(str).str.extract(r"(\d)").astype(int)
     df[LABEL_COL] = df[LABEL_COL].astype(int)
+
+    if MISSING_STRATEGY == "locf":
+        # carry forward within each country, in time order (past values only)
+        order = df.sort_values([CODE_COL, YEAR_COL, QUARTER_COL]).index
+        df.loc[order, feature_cols] = df.loc[order].groupby(CODE_COL)[feature_cols].ffill().values
 
     df = apply_forecast_horizon(df, FORECAST_HORIZON)
 
